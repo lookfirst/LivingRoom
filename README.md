@@ -71,6 +71,12 @@ Note, if you replace the app with a new version, you might have to do the Access
 
 Set Sound to always show in the macOS menu bar in System Settings. The script searches every menu bar in MenuBarAgent, ControlCenter, and SystemUIServer, including controls nested inside groups. It identifies Sound by its Accessibility identifier (`com.apple.menuextra.sound`), with description matching for older macOS versions. Device selection still uses the ControlCenter Sound popup. If no Sound control is found, the script reports that explicitly.
 
+## Privacy and Terms
+
+Automatic update checks are off by default. If you enable them, LivingRoom fetches a public release feed from GitHub and compares versions on your Mac. The request includes your installed app version, and GitHub can see standard request information such as your IP address. LivingRoom's maintainers don't receive or review individual update request logs. Your AirPlay device name stays on your Mac, and the app sends no analytics.
+
+See the [Privacy Policy](PRIVACY.md) and [Terms of Use](TERMS.md). LivingRoom is licensed under the [MIT License](LICENSE).
+
 ## Requirements
 
 - macOS 13.0+
