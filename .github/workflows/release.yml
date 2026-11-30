@@ -1,0 +1,86 @@
+name: Release macOS app
+
+on:
+  push:
+    tags: ['v*']
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'lookfirst/LivingRoom'
+    runs-on: macos-26
+    timeout-minutes: 35
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build universal app
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Expected a version tag in the form vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          ./build.sh --universal
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${GITHUB_REF_NAME#v}" \
+            build/LivingRoom.app/Contents/Info.plist
+      - name: Sign with Developer ID
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          : "${DEVELOPER_ID_P12_BASE64:?Set the DEVELOPER_ID_P12_BASE64 environment secret}"
+          : "${DEVELOPER_ID_P12_PASSWORD:?Set the DEVELOPER_ID_P12_PASSWORD environment secret}"
+          keychain="$RUNNER_TEMP/livingroom-signing.keychain-db"
+          certificate="$RUNNER_TEMP/livingroom-signing.p12"
+          trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true; rm -f "$certificate"' EXIT
+          password=$(openssl rand -hex 32)
+
+          printf '%s' "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$certificate"
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$certificate" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+
+          identity=$(security find-identity -v -p codesigning "$keychain" |
+            awk '/"Developer ID Application:/ {print $2}')
+          if [[ ! "$identity" =~ ^[[:xdigit:]]{40}$ ]]; then
+            echo 'Expected exactly one valid Developer ID Application signing identity.' >&2
+            exit 1
+          fi
+          codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp \
+            --entitlements LivingRoom.entitlements build/LivingRoom.app
+          codesign --verify --deep --strict build/LivingRoom.app
+      - name: Notarize and package
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_APP_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
+        run: |
+          : "${NOTARY_APPLE_ID:?Set the NOTARY_APPLE_ID environment secret}"
+          : "${NOTARY_TEAM_ID:?Set the NOTARY_TEAM_ID environment secret}"
+          : "${NOTARY_APP_PASSWORD:?Set the NOTARY_APP_PASSWORD environment secret}"
+          app=build/LivingRoom.app
+          ditto -c -k --keepParent "$app" build/LivingRoom-notary.zip
+          xcrun notarytool submit build/LivingRoom-notary.zip --wait --timeout 25m \
+            --apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$NOTARY_APP_PASSWORD" \
+            --output-format json | tee "$RUNNER_TEMP/livingroom-notary.json"
+          jq -e '.status == "Accepted"' "$RUNNER_TEMP/livingroom-notary.json" >/dev/null
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          ditto -c -k --keepParent "$app" build/LivingRoom.zip
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/LivingRoom.zip --verify-tag --generate-notes

@@ -1,0 +1,31 @@
+name: Build macOS app
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and package
+        run: |
+          ./build.sh --universal
+          codesign --verify --deep --strict build/LivingRoom.app
+          ditto -c -k --keepParent build/LivingRoom.app build/LivingRoom.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/LivingRoom.zip
+          archive: false
+          if-no-files-found: error
