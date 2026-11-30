@@ -17,7 +17,7 @@ mkdir -p "$MACOS_DIR"
 mkdir -p "$RESOURCES_DIR"
 
 # Compile Swift application
-swiftc LivingRoomApp.swift -o "$MACOS_DIR/$APP_NAME" -framework Cocoa
+swiftc -target "$(uname -m)-apple-macosx13.0" LivingRoomApp.swift -o "$MACOS_DIR/$APP_NAME" -framework Cocoa
 
 if [ $? -ne 0 ]; then
     echo "Compilation failed!"
