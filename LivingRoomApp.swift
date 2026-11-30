@@ -1,6 +1,7 @@
 import Cocoa
 import Foundation
 import ServiceManagement
+import Sparkle
 
 class AppDelegate: NSObject, NSApplicationDelegate {
     var statusBar: NSStatusBar!
@@ -8,8 +9,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var deviceName: String = "Living Room"
     let configDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/LivingRoom")
     let configFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/LivingRoom/config.json")
+    let updaterController = SPUStandardUpdaterController(
+        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
+    )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        updaterController.startUpdater()
+
         // Check for accessibility permissions
         checkAccessibilityPermissions()
 
@@ -174,6 +180,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return false
     }
+
+    @objc func toggleAutomaticUpdateChecks(_ sender: NSMenuItem) {
+        let updater = updaterController.updater
+        updater.automaticallyChecksForUpdates.toggle()
+        sender.state = updater.automaticallyChecksForUpdates ? .on : .off
+    }
 }
 
 // Main entry point
@@ -205,6 +217,11 @@ let isEnabled = delegate.isLaunchAtLoginEnabled()
 launchAtLoginMenuItem.state = isEnabled ? .on : .off
 launchAtLoginMenuItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: "Launch at Login")
 appMenu.addItem(launchAtLoginMenuItem)
+
+let updatesMenuItem = NSMenuItem(title: "Automatically Check for Updates", action: #selector(AppDelegate.toggleAutomaticUpdateChecks(_:)), keyEquivalent: "")
+updatesMenuItem.target = delegate
+updatesMenuItem.state = delegate.updaterController.updater.automaticallyChecksForUpdates ? .on : .off
+appMenu.addItem(updatesMenuItem)
 
 appMenu.addItem(NSMenuItem.separator())
 let runMenuItem = NSMenuItem(title: "Run Now", action: #selector(AppDelegate.runScript), keyEquivalent: "r")

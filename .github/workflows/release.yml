@@ -34,6 +34,8 @@ jobs:
           ./build.sh --universal
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${GITHUB_REF_NAME#v}" \
             build/LivingRoom.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_REF_NAME#v}" \
+            build/LivingRoom.app/Contents/Info.plist
       - name: Sign with Developer ID
         env:
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
@@ -61,8 +63,16 @@ jobs:
             echo 'Expected exactly one valid Developer ID Application signing identity.' >&2
             exit 1
           fi
-          codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp \
-            --entitlements LivingRoom.entitlements build/LivingRoom.app
+          app=build/LivingRoom.app
+          framework="$app/Contents/Frameworks/Sparkle.framework"
+          version="$framework/Versions/Current"
+          sign=(codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp)
+          # Sign the helpers before the framework, and the framework before its host.
+          for helper in "$version/Autoupdate" "$version/Updater.app" "$version"/XPCServices/*.xpc; do
+            "${sign[@]}" "$helper"
+          done
+          "${sign[@]}" "$framework"
+          "${sign[@]}" --entitlements LivingRoom.entitlements "$app"
           codesign --verify --deep --strict build/LivingRoom.app
       - name: Notarize and package
         env:
@@ -81,8 +91,29 @@ jobs:
           jq -e '.status == "Accepted"' "$RUNNER_TEMP/livingroom-notary.json" >/dev/null
           xcrun stapler staple "$app"
           xcrun stapler validate "$app"
-          ditto -c -k --keepParent "$app" build/LivingRoom.zip
-      - name: Publish GitHub Release
+          mkdir build/release
+          ditto -c -k --sequesterRsrc --keepParent "$app" build/release/LivingRoom.zip
+      - name: Sign update and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/LivingRoom.zip --verify-tag --generate-notes
+          SPARKLE_ED25519_PRIVATE_KEY: ${{ secrets.SPARKLE_ED25519_PRIVATE_KEY }}
+        run: |
+          : "${SPARKLE_ED25519_PRIVATE_KEY:?Set the SPARKLE_ED25519_PRIVATE_KEY environment secret}"
+          release_url="https://github.com/$GITHUB_REPOSITORY/releases"
+          assets=build/release
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" --jq .body > "$assets/LivingRoom.md"
+          printf '%s\n' "$SPARKLE_ED25519_PRIVATE_KEY" | build/sparkle/bin/generate_appcast \
+            --ed-key-file - --maximum-deltas 0 --embed-release-notes \
+            --download-url-prefix "$release_url/download/$GITHUB_REF_NAME/" \
+            --link "$release_url/tag/$GITHUB_REF_NAME" -o "$assets/appcast.xml" "$assets"
+          # generate_appcast only warns when the archive's public key does not match.
+          if [[ "$(xmllint --xpath 'boolean(/rss/channel/item/enclosure/@*[local-name()="edSignature"])' \
+            "$assets/appcast.xml")" != "true" ]]; then
+            echo "Sparkle did not sign the update archive; check the public and private signing keys." >&2
+            exit 1
+          fi
+          printf '%s\n' "$SPARKLE_ED25519_PRIVATE_KEY" | build/sparkle/bin/sign_update \
+            --ed-key-file - --verify "$assets/appcast.xml"
+          gh release create "$GITHUB_REF_NAME" "$assets/LivingRoom.zip" "$assets/appcast.xml" \
+            --verify-tag --notes-file "$assets/LivingRoom.md"

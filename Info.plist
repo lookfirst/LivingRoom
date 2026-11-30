@@ -26,5 +26,19 @@
     <false/>
     <key>NSAppleEventsUsageDescription</key>
     <string>LivingRoom needs to control System Events to set AirPlay output.</string>
+    <key>SUFeedURL</key>
+    <string>https://github.com/lookfirst/LivingRoom/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>bvNvH/2Imp8d2bh32bBhWhabAtTIh1GB0d3mvSK7frs=</string>
+    <key>SUEnableAutomaticChecks</key>
+    <false/>
+    <key>SUAllowsAutomaticUpdates</key>
+    <false/>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
+    <key>SURequireSignedFeed</key>
+    <true/>
+    <key>SUSignedFeedFailureExpirationInterval</key>
+    <integer>0</integer>
 </dict>
 </plist>

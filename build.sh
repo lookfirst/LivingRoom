@@ -15,6 +15,23 @@ CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 MINIMUM_MACOS=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Info.plist)
+SPARKLE_VERSION=2.10.1
+SPARKLE_SHA256=1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
+SPARKLE_DIR="$BUILD_DIR/sparkle"
+SPARKLE_ARCHIVE="$BUILD_DIR/Sparkle-$SPARKLE_VERSION.tar.xz"
+
+mkdir -p "$SPARKLE_DIR"
+if [ ! -f "$SPARKLE_ARCHIVE" ]; then
+    curl --fail --silent --show-error --location --retry 3 \
+        "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz" \
+        -o "$SPARKLE_ARCHIVE.download"
+    printf '%s  %s\n' "$SPARKLE_SHA256" "$SPARKLE_ARCHIVE.download" | shasum -a 256 -c -
+    mv "$SPARKLE_ARCHIVE.download" "$SPARKLE_ARCHIVE"
+else
+    printf '%s  %s\n' "$SPARKLE_SHA256" "$SPARKLE_ARCHIVE" | shasum -a 256 -c -
+fi
+tar -xf "$SPARKLE_ARCHIVE" -C "$SPARKLE_DIR" \
+    ./Sparkle.framework ./bin/generate_appcast ./bin/generate_keys ./bin/sign_update
 
 echo "Building $APP_NAME..."
 
@@ -25,7 +42,8 @@ mkdir -p "$RESOURCES_DIR"
 
 for arch in "${architectures[@]}"; do
     swiftc -target "$arch-apple-macos$MINIMUM_MACOS" LivingRoomApp.swift \
-        -o "$BUILD_DIR/$APP_NAME-$arch" -framework Cocoa
+        -o "$BUILD_DIR/$APP_NAME-$arch" -framework Cocoa -F "$SPARKLE_DIR" -framework Sparkle \
+        -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
 done
 
 EXECUTABLE="$MACOS_DIR/$APP_NAME"
@@ -43,6 +61,7 @@ cp Info.plist "$CONTENTS_DIR/"
 # Copy resources
 cp AirPlay.scpt "$RESOURCES_DIR/"
 cp LivingRoom.icns "$RESOURCES_DIR/"
+ditto "$SPARKLE_DIR/Sparkle.framework" "$CONTENTS_DIR/Frameworks/Sparkle.framework"
 
 # Ad-hoc sign local and CI builds. The release workflow replaces this signature.
 codesign --force --sign - "$APP_BUNDLE"

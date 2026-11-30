@@ -63,6 +63,9 @@ cp -r build/LivingRoom.app /Applications/
 5. Enable "Launch at Login" to start the app automatically when your Mac boots
 6. The app will now run the AirPlay script whenever your machine wakes up
 7. You can also manually trigger it via "Run Now" (command-r) in the menu
+8. Enable **Automatically Check for Updates** in the LivingRoom menu to receive update notifications. When an update is available, LivingRoom shows the release notes and installs and relaunches only after you approve it. The setting is off by default and stays set across launches.
+
+If your version does not have this menu item, download and install a newer release manually once. Move the app to Applications before enabling updates.
 
 Note, if you replace the app with a new version, you might have to do the Accessibility dance again by removing the app first and then adding it back in again.
 
@@ -84,6 +87,7 @@ The `release` GitHub Actions environment is restricted to protected `v*` tags. A
 | `NOTARY_APPLE_ID` | Apple Account email for notarization |
 | `NOTARY_TEAM_ID` | Apple Developer Team ID |
 | `NOTARY_APP_PASSWORD` | [App-specific password](https://support.apple.com/en-us/102654) created for LivingRoom notarization |
+| `SPARKLE_ED25519_PRIVATE_KEY` | Sparkle private key matching `SUPublicEDKey` in `Info.plist`; keep a secure backup of the key |
 
 For example, upload the certificate without printing it:
 
@@ -91,7 +95,19 @@ For example, upload the certificate without printing it:
 base64 -i LivingRoom-signing.p12 | gh secret set DEVELOPER_ID_P12_BASE64 --env release --repo lookfirst/LivingRoom
 ```
 
-Tag a commit from `main` with `vMAJOR.MINOR.PATCH` and push the tag. The workflow signs and notarizes the universal app, staples Apple's notarization ticket, and publishes `LivingRoom.zip` to that tag's GitHub Release. It does not publish if signing or notarization fails.
+The Sparkle key is stored in the maintainer's macOS Keychain under the `com.livingroom.app` account. To export and upload it from that Mac without printing it:
+
+```bash
+(
+    set -e
+    key_dir=$(mktemp -d)
+    trap 'rm -rf "$key_dir"' EXIT
+    build/sparkle/bin/generate_keys --account com.livingroom.app -x "$key_dir/key"
+    gh secret set SPARKLE_ED25519_PRIVATE_KEY --env release --repo lookfirst/LivingRoom < "$key_dir/key"
+)
+```
+
+Tag a commit from `main` with `vMAJOR.MINOR.PATCH` and push the tag. The workflow signs and notarizes the universal app, staples Apple's notarization ticket, and publishes `LivingRoom.zip` and a signed `appcast.xml` with the release notes to GitHub Releases. It does not publish if notarization or either signature fails.
 
 ## License
 
