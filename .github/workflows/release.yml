@@ -52,6 +52,8 @@ jobs:
           security import "$certificate" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" \
             -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          # codesign's --keychain only narrows the runner's keychain search list.
+          security list-keychains -d user -s "$keychain"
 
           identity=$(security find-identity -v -p codesigning "$keychain" |
             awk '/"Developer ID Application:/ {print $2}')
