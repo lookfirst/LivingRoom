@@ -12,8 +12,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: publish-release
+  queue: max
 
 jobs:
   release:
@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - name: Build universal app
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo 'Expected a version tag in the form vMAJOR.MINOR.PATCH.' >&2
             exit 1
           fi
@@ -115,5 +115,12 @@ jobs:
           fi
           printf '%s\n' "$SPARKLE_ED25519_PRIVATE_KEY" | build/sparkle/bin/sign_update \
             --ed-key-file - --verify "$assets/appcast.xml"
+          # Rerunning an older tag must not move Sparkle's latest download backwards.
+          latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -rs --arg tag "$GITHUB_REF_NAME" '
+              def version: capture("^v(?<major>[0-9]+)\\.(?<minor>[0-9]+)\\.(?<patch>[0-9]+)$")
+                | [.major, .minor, .patch] | map(tonumber);
+              ($tag | version) as $current |
+              all(.[][] | select(.draft == false and .prerelease == false) | .tag_name | version; . <= $current)')
           gh release create "$GITHUB_REF_NAME" "$assets/LivingRoom.zip" "$assets/appcast.xml" \
-            --verify-tag --notes-file "$assets/LivingRoom.md"
+            --verify-tag --latest="$latest" --notes-file "$assets/LivingRoom.md"
