@@ -15,10 +15,12 @@ CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 MINIMUM_MACOS=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Info.plist)
+SDK=$(xcrun --sdk macosx --show-sdk-path)
 SPARKLE_VERSION=2.10.1
 SPARKLE_SHA256=1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
 SPARKLE_DIR="$BUILD_DIR/sparkle"
 SPARKLE_ARCHIVE="$BUILD_DIR/Sparkle-$SPARKLE_VERSION.tar.xz"
+swift_flags=(-sdk "$SDK" -F "$SPARKLE_DIR")
 
 mkdir -p "$SPARKLE_DIR"
 if [ ! -f "$SPARKLE_ARCHIVE" ]; then
@@ -42,7 +44,7 @@ mkdir -p "$RESOURCES_DIR"
 
 for arch in "${architectures[@]}"; do
     swiftc -target "$arch-apple-macos$MINIMUM_MACOS" LivingRoomApp.swift \
-        -o "$BUILD_DIR/$APP_NAME-$arch" -framework Cocoa -F "$SPARKLE_DIR" -framework Sparkle \
+        -o "$BUILD_DIR/$APP_NAME-$arch" -framework Cocoa "${swift_flags[@]}" -framework Sparkle \
         -Xlinker -rpath -Xlinker '@executable_path/../Frameworks'
 done
 
@@ -65,6 +67,11 @@ ditto "$SPARKLE_DIR/Sparkle.framework" "$CONTENTS_DIR/Frameworks/Sparkle.framewo
 
 # Ad-hoc sign local and CI builds. The release workflow replaces this signature.
 codesign --force --sign - "$APP_BUNDLE"
+
+# SourceKit-LSP needs the active SDK and framework search path from a local build.
+if [ "$BUILD_DIR" = build ]; then
+    printf '%s\n' "${swift_flags[@]}" > compile_flags.txt
+fi
 
 echo "Build complete! Application bundle created at: $APP_BUNDLE"
 echo ""
