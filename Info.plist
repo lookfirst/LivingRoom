@@ -23,7 +23,7 @@
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>
-    <false/>
+    <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>LivingRoom needs to control System Events to set AirPlay output.</string>
     <key>SUFeedURL</key>
