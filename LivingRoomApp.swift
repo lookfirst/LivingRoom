@@ -3,24 +3,32 @@ import Foundation
 import ServiceManagement
 import Sparkle
 
-class AppDelegate: NSObject, NSApplicationDelegate {
-    var statusBar: NSStatusBar!
+class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    let appName = "LivingRoom"
     var statusItem: NSStatusItem!
     var deviceName: String = "Living Room"
+    var hideDockIcon: Bool = false
     let configDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/LivingRoom")
     let configFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/LivingRoom/config.json")
     let updaterController = SPUStandardUpdaterController(
         startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
     )
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Load configuration early so the Dock icon preference applies before the app finishes launching
+        loadConfig()
+        applyDockIconPreference()
+
+        NSApp.mainMenu = makeMainMenu()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         updaterController.startUpdater()
 
+        setUpStatusItem()
+
         // Check for accessibility permissions
         checkAccessibilityPermissions()
-
-        // Load configuration
-        loadConfig()
 
         // Register for screen unlock notifications
         registerForScreenUnlockNotifications()
@@ -90,6 +98,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openSettings() {
+        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.informativeText = "Enter the AirPlay device name:"
         alert.addButton(withTitle: "Save")
@@ -114,9 +123,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         do {
             let data = try Data(contentsOf: configFile)
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: String],
-               let name = json["deviceName"] {
-                deviceName = name
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let name = json["deviceName"] as? String {
+                    deviceName = name
+                }
+                if let hide = json["hideDockIcon"] as? Bool {
+                    hideDockIcon = hide
+                }
             }
         } catch {
             print("Failed to load config: \(error)")
@@ -130,7 +143,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
             }
 
-            let json = ["deviceName": deviceName]
+            let json: [String: Any] = ["deviceName": deviceName, "hideDockIcon": hideDockIcon]
             let data = try JSONSerialization.data(withJSONObject: json, options: .prettyPrinted)
             try data.write(to: configFile)
             print("Config saved to: \(configFile.path)")
@@ -140,6 +153,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showAlert(message: String) {
+        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "LivingRoom"
         alert.informativeText = message
@@ -186,54 +200,125 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         updater.automaticallyChecksForUpdates.toggle()
         sender.state = updater.automaticallyChecksForUpdates ? .on : .off
     }
+
+    @objc func toggleDockIcon(_ sender: NSMenuItem) {
+        hideDockIcon.toggle()
+        applyDockIconPreference()
+        saveConfig()
+    }
+
+    func applyDockIconPreference() {
+        NSApp.setActivationPolicy(hideDockIcon ? .accessory : .regular)
+        if !hideDockIcon {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    // Keeps checkmarks in sync across the app menu and the menu bar menu.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(toggleLaunchAtLogin(_:)):
+            menuItem.state = isLaunchAtLoginEnabled() ? .on : .off
+        case #selector(toggleAutomaticUpdateChecks(_:)):
+            menuItem.state = updaterController.updater.automaticallyChecksForUpdates ? .on : .off
+        case #selector(toggleDockIcon(_:)):
+            menuItem.state = hideDockIcon ? .on : .off
+        default:
+            break
+        }
+        return true
+    }
+
+    func setUpStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = statusItem.button {
+            button.image = makeStatusItemImage()
+            button.toolTip = appName
+        }
+
+        let menu = NSMenu()
+        addCommonItems(to: menu)
+        menu.addItem(NSMenuItem.separator())
+        let aboutItem = NSMenuItem(title: "About \(appName)", action: #selector(showAbout), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
+        menu.addItem(NSMenuItem(title: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        statusItem.menu = menu
+    }
+
+    // Monochrome take on the app icon (two speakers above a sofa), drawn as a template
+    // image so macOS tints it to match the menu bar in light and dark mode.
+    func makeStatusItemImage() -> NSImage {
+        let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+        let speaker = NSImage(systemSymbolName: "hifispeaker.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        let sofa = NSImage(systemSymbolName: "sofa.fill", accessibilityDescription: nil)?.withSymbolConfiguration(config)
+
+        let image = NSImage(size: NSSize(width: 22, height: 18), flipped: false) { rect in
+            func draw(_ symbol: NSImage?, height: CGFloat, centerX: CGFloat, y: CGFloat) {
+                guard let symbol = symbol, symbol.size.height > 0 else { return }
+                let width = symbol.size.width * height / symbol.size.height
+                symbol.draw(in: NSRect(x: centerX - width / 2, y: y, width: width, height: height))
+            }
+            draw(sofa, height: 9.5, centerX: rect.midX, y: 0)
+            draw(speaker, height: 7.5, centerX: 4.5, y: rect.height - 7.5)
+            draw(speaker, height: 7.5, centerX: rect.width - 4.5, y: rect.height - 7.5)
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = appName
+        return image
+    }
+
+    @objc func showAbout() {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(nil)
+    }
+
+    func makeMainMenu() -> NSMenu {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+
+        let appMenu = NSMenu()
+        appMenu.addItem(NSMenuItem(title: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""))
+        appMenu.addItem(NSMenuItem.separator())
+        addCommonItems(to: appMenu)
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(NSMenuItem(title: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+
+        appMenuItem.submenu = appMenu
+        return mainMenu
+    }
+
+    func addCommonItems(to menu: NSMenu) {
+        let runItem = NSMenuItem(title: "Run Now", action: #selector(runScript), keyEquivalent: "r")
+        runItem.target = self
+        runItem.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Run")
+        menu.addItem(runItem)
+
+        menu.addItem(NSMenuItem.separator())
+        let settingsItem = NSMenuItem(title: "Set Device Name...", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        menu.addItem(NSMenuItem.separator())
+        let launchAtLoginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
+        launchAtLoginItem.target = self
+        launchAtLoginItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: "Launch at Login")
+        menu.addItem(launchAtLoginItem)
+
+        let updatesItem = NSMenuItem(title: "Automatically Check for Updates", action: #selector(toggleAutomaticUpdateChecks(_:)), keyEquivalent: "")
+        updatesItem.target = self
+        menu.addItem(updatesItem)
+
+        let dockItem = NSMenuItem(title: "Hide Dock Icon", action: #selector(toggleDockIcon(_:)), keyEquivalent: "")
+        dockItem.target = self
+        menu.addItem(dockItem)
+    }
 }
 
 // Main entry point
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-
-// Create main menu bar
-let mainMenu = NSMenu()
-
-// Application menu
-let appMenuItem = NSMenuItem()
-mainMenu.addItem(appMenuItem)
-
-let appMenu = NSMenu()
-let appName = "LivingRoom"
-
-appMenu.addItem(NSMenuItem(title: "About \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""))
-
-appMenu.addItem(NSMenuItem.separator())
-let settingsMenuItem = NSMenuItem(title: "Set Device Name...", action: #selector(AppDelegate.openSettings), keyEquivalent: ",")
-settingsMenuItem.target = delegate
-appMenu.addItem(settingsMenuItem)
-
-appMenu.addItem(NSMenuItem.separator())
-let launchAtLoginMenuItem = NSMenuItem(title: "Launch at Login", action: #selector(AppDelegate.toggleLaunchAtLogin(_:)), keyEquivalent: "")
-launchAtLoginMenuItem.target = delegate
-let isEnabled = delegate.isLaunchAtLoginEnabled()
-launchAtLoginMenuItem.state = isEnabled ? .on : .off
-launchAtLoginMenuItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: "Launch at Login")
-appMenu.addItem(launchAtLoginMenuItem)
-
-let updatesMenuItem = NSMenuItem(title: "Automatically Check for Updates", action: #selector(AppDelegate.toggleAutomaticUpdateChecks(_:)), keyEquivalent: "")
-updatesMenuItem.target = delegate
-updatesMenuItem.state = delegate.updaterController.updater.automaticallyChecksForUpdates ? .on : .off
-appMenu.addItem(updatesMenuItem)
-
-appMenu.addItem(NSMenuItem.separator())
-let runMenuItem = NSMenuItem(title: "Run Now", action: #selector(AppDelegate.runScript), keyEquivalent: "r")
-runMenuItem.target = delegate
-runMenuItem.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Run")
-appMenu.addItem(runMenuItem)
-
-appMenu.addItem(NSMenuItem.separator())
-appMenu.addItem(NSMenuItem(title: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-
-appMenuItem.submenu = appMenu
-
-app.mainMenu = mainMenu
-
 app.run()
