@@ -21,7 +21,9 @@ This app automatically re-selects your AirPlay (HomePods) device whenever your M
 - Configurable device name
 - Launch at login (macOS 13.0+)
 - Stores settings in `~/.config/LivingRoom/config.json`
-- App with minimal UI, intentionally sits in the Dock so that it can be easily run with command-r
+- App with minimal UI, sits in the Dock by default so that it can be easily run with command-r
+- Menu bar icon with quick access to Run Now and all settings
+- Optional: hide the Dock icon and run from the menu bar only
 
 ## Getting Started
 
@@ -58,12 +60,13 @@ cp -r build/LivingRoom.app /Applications/
 
 1. Launch the app - it will appear in the dock as "LivingRoom"
 2. In System Settings → Privacy & Security → Accessibility, enable LivingRoom. If macOS asks whether LivingRoom can control System Events, allow it.
-3. Click the app title and select "Set Device Name..." (command-,)
+3. Click the app title (or the AirPlay icon in the menu bar) and select "Set Device Name..." (command-,)
 4. Enter your AirPlay device name (e.g., "Living Room")
 5. Enable "Launch at Login" to start the app automatically when your Mac boots
 6. The app will now run the AirPlay script whenever your machine wakes up
 7. You can also manually trigger it via "Run Now" (command-r) in the menu
-8. Enable **Automatically Check for Updates** in the LivingRoom menu to receive update notifications. When an update is available, LivingRoom shows the release notes and installs and relaunches only after you approve it. The setting is off by default and stays set across launches.
+8. Enable **Hide Dock Icon** to remove LivingRoom from the Dock and app switcher. The menu bar icon stays visible so you can always reach the menu. The setting is saved in `config.json`.
+9. Enable **Automatically Check for Updates** in the LivingRoom menu to receive update notifications. When an update is available, LivingRoom shows the release notes and installs and relaunches only after you approve it. The setting is off by default and stays set across launches.
 
 If your version does not have this menu item, download and install a newer release manually once. Move the app to Applications before enabling updates.
 
