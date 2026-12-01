@@ -1,0 +1,80 @@
+name: Tag merged PR for release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-tagging
+  queue: max
+
+jobs:
+  tag:
+    if: github.repository == 'lookfirst/LivingRoom' && !github.event.deleted
+    runs-on: ubuntu-latest
+    environment: release-tagging
+    steps:
+      - name: Find the merged PR and version bump
+        id: merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bump=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls?per_page=100" |
+            jq -rs --arg sha "$GITHUB_SHA" '
+              first(.[][] | select(.base.ref == "main" and .merged_at != null and .merge_commit_sha == $sha)
+                | .title
+                | if test("^[a-z]+(\\([^)]*\\))?!:") then "major"
+                  elif test("^feat(\\([^)]*\\))?:") then "minor"
+                  else "patch" end) // empty')
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.merged.outputs.bump != ''
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select next release tag
+        id: version
+        if: steps.merged.outputs.bump != ''
+        env:
+          BUMP: ${{ steps.merged.outputs.bump }}
+        run: |
+          latest=$(git tag --list --sort=-version:refname 'v*' |
+            awk '/^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ && !seen++ { print }')
+          if [[ -z "$latest" ]]; then
+            next=v1.0.0
+          elif git merge-base --is-ancestor "$GITHUB_SHA" "$latest^{commit}"; then
+            echo "$GITHUB_SHA is already included in $latest."
+            exit 0
+          else
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            case "$BUMP" in
+              major) next="v$((major + 1)).0.0" ;;
+              minor) next="v$major.$((minor + 1)).0" ;;
+              patch) next="v$major.$minor.$((patch + 1))" ;;
+            esac
+          fi
+          echo "tag=$next" >> "$GITHUB_OUTPUT"
+      - name: Authenticate release tagger
+        id: app
+        if: steps.version.outputs.tag != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Create release tag
+        if: steps.version.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push origin "$GITHUB_SHA:refs/tags/$TAG"
