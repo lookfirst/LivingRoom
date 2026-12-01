@@ -8,6 +8,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var statusItem: NSStatusItem!
     var deviceName: String = "Living Room"
     var hideDockIcon: Bool = false
+    private var dockIconCommand: String { hideDockIcon ? "Show Dock Icon" : "Hide Dock Icon" }
     let configDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/LivingRoom")
     let configFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/LivingRoom/config.json")
     let updaterController = SPUStandardUpdaterController(
@@ -15,9 +16,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     )
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        // Load configuration early so the Dock icon preference applies before the app finishes launching
+        // Start as a menu bar agent; only opt into the Dock when the preference calls for it.
         loadConfig()
-        applyDockIconPreference()
+        if !hideDockIcon {
+            hideDockIcon = !NSApp.setActivationPolicy(.regular)
+        }
 
         NSApp.mainMenu = makeMainMenu()
     }
@@ -34,6 +37,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         registerForScreenUnlockNotifications()
 
         print("LivingRoom app started. Device name: \(deviceName)")
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard hideDockIcon, !hasVisibleWindows else { return true }
+        guard sender.modalWindow == nil else { return false }
+
+        sender.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "The Dock icon is hidden"
+        alert.informativeText = "LivingRoom is still running. Use the sofa-and-speakers icon in the menu bar, or show the Dock icon now."
+        alert.addButton(withTitle: dockIconCommand)
+        alert.addButton(withTitle: "Keep Hidden")
+        if alert.runModal() == .alertFirstButtonReturn {
+            setDockIconHidden(false)
+        }
+        return false
     }
 
     func checkAccessibilityPermissions() {
@@ -202,19 +221,36 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc func toggleDockIcon(_ sender: NSMenuItem) {
-        hideDockIcon.toggle()
-        applyDockIconPreference()
-        saveConfig()
-    }
+        if hideDockIcon {
+            setDockIconHidden(false)
+            return
+        }
 
-    func applyDockIconPreference() {
-        NSApp.setActivationPolicy(hideDockIcon ? .accessory : .regular)
-        if !hideDockIcon {
-            NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Hide the Dock icon?"
+        alert.informativeText = "LivingRoom will keep running. To show the Dock icon again, use the sofa-and-speakers icon in the menu bar or reopen LivingRoom from Finder."
+        alert.addButton(withTitle: dockIconCommand)
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn {
+            setDockIconHidden(true)
         }
     }
 
-    // Keeps checkmarks in sync across the app menu and the menu bar menu.
+    private func setDockIconHidden(_ hidden: Bool) {
+        guard NSApp.setActivationPolicy(hidden ? .accessory : .regular) else {
+            showAlert(message: "macOS could not \(hidden ? "hide" : "show") the Dock icon.")
+            return
+        }
+
+        hideDockIcon = hidden
+        if !hidden {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        saveConfig()
+    }
+
+    // Keeps labels and checkmarks in sync across the app menu and the menu bar menu.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(toggleLaunchAtLogin(_:)):
@@ -222,7 +258,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case #selector(toggleAutomaticUpdateChecks(_:)):
             menuItem.state = updaterController.updater.automaticallyChecksForUpdates ? .on : .off
         case #selector(toggleDockIcon(_:)):
-            menuItem.state = hideDockIcon ? .on : .off
+            menuItem.title = dockIconCommand
         default:
             break
         }
@@ -311,7 +347,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         updatesItem.target = self
         menu.addItem(updatesItem)
 
-        let dockItem = NSMenuItem(title: "Hide Dock Icon", action: #selector(toggleDockIcon(_:)), keyEquivalent: "")
+        let dockItem = NSMenuItem(title: dockIconCommand, action: #selector(toggleDockIcon(_:)), keyEquivalent: "")
         dockItem.target = self
         menu.addItem(dockItem)
     }

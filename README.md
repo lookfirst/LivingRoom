@@ -65,7 +65,7 @@ cp -r build/LivingRoom.app /Applications/
 5. Enable "Launch at Login" to start the app automatically when your Mac boots
 6. The app will now run the AirPlay script whenever your machine wakes up
 7. You can also manually trigger it via "Run Now" (command-r) in the menu
-8. Enable **Hide Dock Icon** to remove LivingRoom from the Dock and app switcher. The menu bar icon stays visible so you can always reach the menu. The setting is saved in `config.json`.
+8. Choose **Hide Dock Icon** to remove LivingRoom from the Dock and app switcher without quitting. To restore it, click the sofa-and-speakers icon in the menu bar and choose **Show Dock Icon**, or reopen LivingRoom from Finder. The setting is saved in `config.json`.
 9. Enable **Automatically Check for Updates** in the LivingRoom menu to receive update notifications. When an update is available, LivingRoom shows the release notes and installs and relaunches only after you approve it. The setting is off by default and stays set across launches.
 
 If your version does not have this menu item, download and install a newer release manually once. Move the app to Applications before enabling updates.
