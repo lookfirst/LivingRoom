@@ -11,8 +11,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var dockIconCommand: String { hideDockIcon ? "Show Dock Icon" : "Hide Dock Icon" }
     let configDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/LivingRoom")
     let configFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/LivingRoom/config.json")
-    let updaterController = SPUStandardUpdaterController(
-        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
+    private let updater = SPUUpdater(
+        hostBundle: .main, applicationBundle: .main,
+        userDriver: SPUStandardUserDriver(hostBundle: .main, delegate: nil), delegate: nil
     )
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -26,8 +27,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        updaterController.startUpdater()
-
         setUpStatusItem()
 
         // Check for accessibility permissions
@@ -37,6 +36,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         registerForScreenUnlockNotifications()
 
         print("LivingRoom app started. Device name: \(deviceName)")
+
+        do {
+            try updater.start()
+            if updater.automaticallyChecksForUpdates {
+                updater.checkForUpdatesInBackground()
+            }
+        } catch {
+            NSLog("Could not start the updater: %@", error.localizedDescription)
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -214,8 +222,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return false
     }
 
+    @objc func checkForUpdates() {
+        updater.checkForUpdates()
+    }
+
     @objc func toggleAutomaticUpdateChecks(_ sender: NSMenuItem) {
-        let updater = updaterController.updater
         updater.automaticallyChecksForUpdates.toggle()
         sender.state = updater.automaticallyChecksForUpdates ? .on : .off
     }
@@ -255,8 +266,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         switch menuItem.action {
         case #selector(toggleLaunchAtLogin(_:)):
             menuItem.state = isLaunchAtLoginEnabled() ? .on : .off
+        case #selector(checkForUpdates):
+            return updater.canCheckForUpdates
         case #selector(toggleAutomaticUpdateChecks(_:)):
-            menuItem.state = updaterController.updater.automaticallyChecksForUpdates ? .on : .off
+            menuItem.state = updater.automaticallyChecksForUpdates ? .on : .off
         case #selector(toggleDockIcon(_:)):
             menuItem.title = dockIconCommand
         default:
@@ -342,6 +355,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         launchAtLoginItem.target = self
         launchAtLoginItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: "Launch at Login")
         menu.addItem(launchAtLoginItem)
+
+        let checkForUpdatesItem = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
+        checkForUpdatesItem.target = self
+        menu.addItem(checkForUpdatesItem)
 
         let updatesItem = NSMenuItem(title: "Automatically Check for Updates", action: #selector(toggleAutomaticUpdateChecks(_:)), keyEquivalent: "")
         updatesItem.target = self
