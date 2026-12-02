@@ -39,9 +39,9 @@ Download `LivingRoom.zip` from [GitHub Releases](https://github.com/lookfirst/Li
 6. The app will now run the AirPlay script whenever your machine wakes up
 7. You can also manually trigger it via "Run Now" (command-r) in the menu
 8. Choose **Hide Dock Icon** to remove LivingRoom from the Dock and app switcher without quitting. To restore it, click the sofa-and-speakers icon in the menu bar and choose **Show Dock Icon**, or reopen LivingRoom from Finder. The setting is saved in `config.json`.
-9. Enable **Automatically Check for Updates** in the LivingRoom menu to receive update notifications. When an update is available, LivingRoom shows the release notes and installs and relaunches only after you approve it. The setting is off by default and stays set across launches.
+9. Choose **Check for Updates…** in the LivingRoom menu to check now. Enable **Automatically Check for Updates** to check in the background at startup and periodically while LivingRoom is running. Automatic checks are off by default. When an update is available, LivingRoom shows the release notes and installs and relaunches only after you approve it.
 
-If your version does not have this menu item, download and install a newer release manually once. Move the app to Applications before enabling updates.
+If your version does not have these menu items, download and install a newer release manually once. Move the app to Applications before updating.
 
 Note, if you replace the app with a new version, you might have to do the Accessibility dance again by removing the app first and then adding it back in again.
 
@@ -49,7 +49,7 @@ Set Sound to always show in the macOS menu bar in System Settings. The script se
 
 ## Privacy and Terms
 
-Automatic update checks are off by default. If you enable them, LivingRoom fetches a public release feed from GitHub and compares versions on your Mac. The request includes your installed app version, and GitHub can see standard request information such as your IP address. LivingRoom's maintainers don't receive or review individual update request logs. Your AirPlay device name stays on your Mac, and the app sends no analytics.
+When you check for updates manually or enable automatic checks, LivingRoom fetches a public release feed from GitHub and compares versions on your Mac. The request includes your installed app version, and GitHub can see standard request information such as your IP address. LivingRoom's maintainers don't receive or review individual update request logs. Your AirPlay device name stays on your Mac, and the app sends no analytics.
 
 See the [Privacy Policy](PRIVACY.md) and [Terms of Use](TERMS.md). LivingRoom is licensed under the [MIT License](LICENSE).
 
