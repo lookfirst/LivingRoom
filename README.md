@@ -34,7 +34,7 @@ Download `LivingRoom.zip` from [GitHub Releases](https://github.com/lookfirst/Li
 1. Launch the app - it will appear in the dock as "LivingRoom"
 2. In System Settings → Privacy & Security → Accessibility, enable LivingRoom. If macOS asks whether LivingRoom can control System Events, allow it.
 3. Click the app title (or the AirPlay icon in the menu bar) and select "Set Device Name..." (command-,)
-4. Enter your AirPlay device name (e.g., "Living Room")
+4. Enter your AirPlay device name (e.g., "Living Room"). The current name appears above **Set Device Name...** in both menus.
 5. Enable "Launch at Login" to start the app automatically when your Mac boots
 6. The app will now run the AirPlay script whenever your machine wakes up
 7. You can also manually trigger it via "Run Now" (command-r) in the menu
