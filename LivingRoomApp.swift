@@ -6,7 +6,17 @@ import Sparkle
 class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let appName = "LivingRoom"
     var statusItem: NSStatusItem!
-    var deviceName: String = "Living Room"
+    var deviceName: String = "Living Room" {
+        didSet {
+            guard deviceName != oldValue, !deviceNameItems.isEmpty else { return }
+            let title = deviceNameTitle
+            for item in deviceNameItems {
+                item.title = title
+            }
+        }
+    }
+    private var deviceNameItems: [NSMenuItem] = []
+    private var deviceNameTitle: String { "Device: \(deviceName)" }
     var hideDockIcon: Bool = false
     private var dockIconCommand: String { hideDockIcon ? "Show Dock Icon" : "Hide Dock Icon" }
     let configDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/LivingRoom")
@@ -346,6 +356,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         menu.addItem(runItem)
 
         menu.addItem(NSMenuItem.separator())
+        let deviceNameItem = NSMenuItem(title: deviceNameTitle, action: nil, keyEquivalent: "")
+        deviceNameItem.isEnabled = false
+        menu.addItem(deviceNameItem)
+        deviceNameItems.append(deviceNameItem)
+
         let settingsItem = NSMenuItem(title: "Set Device Name...", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
