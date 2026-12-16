@@ -2,6 +2,8 @@
 
 # LivingRoom
 
+> **Note:** [HomePod Software 27.3](https://www.iclarified.com/104433/homepod-software-version-273-release-notes) may fix the sleep/wake disconnects that LivingRoom addresses on HomePod mini 2 and HomePod (2nd generation). I haven't tested this yet, but running LivingRoom shouldn't interfere with Apple's fix.
+
 A trivial macOS application that automatically reconnects your AirPlay (HomePods) audio devices after sleep/wake.
 
 100% vibe-coded with Claude. Logo/Icon by ChatGPT. I've never written Swift, and it has been years since I've written AppleScript. The fact that I can create this in a couple of hours by promting AI is amazing.
